@@ -110,9 +110,38 @@ class Downloader:
             self._save_config({'download_path': path})
         return path
 
-    def ready_folder(self):
+    def choose_folder(self):
+        """Před stahováním nabídne poslední složku nebo výběr jiné. '' = uživatel to zrušil."""
+        path = self.folder(ask=False)
+        if path and self.addon.getSetting('download_ask') != 'false':
+            choice = xbmcgui.Dialog().select('Kam uložit?', ['Uložit do: %s' % path, 'Vybrat jinou složku...'])
+            if choice < 0:
+                return ''
+            if choice == 1:
+                path = self._ask_folder('Kam ukládat stažená videa?')
+                if not path:
+                    return ''
+        return self.ready_folder(path)
+
+    def change_folder(self):
+        """Změna složky z hlavního menu (platí pro další stahování)."""
+        path = self._ask_folder('Kam ukládat stažená videa?')
+        if path and self.ready_folder(path):
+            self.notify('Složka pro stahování: %s' % self.folder(ask=False), xbmcgui.NOTIFICATION_INFO)
+
+    def _ready_queue(self):
+        """Před navázáním fronty ověří složku prvního videa; nedostupnou nechá nahradit jinou."""
+        old = self._load()[0].get('folder', '')
+        path = self.ready_folder(old)
+        if not path:
+            return False
+        if path != old:
+            self._save([dict(i, folder=path) if i.get('folder', '') == old else i for i in self._load()])
+        return True
+
+    def ready_folder(self, path=''):
         """Složka připravená k zápisu; když uložená nejde použít, zeptá se na jinou. '' = nic."""
-        path = self.folder()
+        path = path or self.folder()
         if not path:
             self.notify('Není nastavena složka pro stahování.', xbmcgui.NOTIFICATION_ERROR)
             return ''
@@ -185,11 +214,12 @@ class Downloader:
 
     def enqueue(self, items):
         """items: seznam {'url', 'title'}; spustí zpracování fronty, pokud už neběží."""
-        if not self.ready_folder():
+        folder = self.choose_folder()
+        if not folder:
             return
         queue = self._load()
         known = {i['url'] for i in queue}
-        added = [i for i in items if i['url'] not in known]
+        added = [dict(i, folder=folder) for i in items if i['url'] not in known]
         self._save(queue + added)
         if WINDOW.getProperty(PROP_RUNNING) == '1':
             self.notify('Přidáno do fronty stahování: %d' % len(added), xbmcgui.NOTIFICATION_INFO)
@@ -225,21 +255,24 @@ class Downloader:
             self.notify('Stahování pokračuje.', xbmcgui.NOTIFICATION_INFO)
         elif self._load():
             # např. po restartu Kodi: fronta zůstala uložená, rozstažené soubory navážou
-            if self.ready_folder():
+            if self._ready_queue():
                 self.run()
         else:
             self.notify('Fronta stahování je prázdná.', xbmcgui.NOTIFICATION_INFO)
 
     def _cleanup_parts(self):
-        folder = self.folder(ask=False)
-        if not folder or '://' in folder or not os.path.isdir(folder):
-            return
-        for name in os.listdir(folder):
-            if name.endswith('.part') or name.endswith('.part.idx'):
-                try:
-                    os.remove(os.path.join(folder, name))
-                except OSError:
-                    pass
+        """Smaže rozstažené soubory videí z fronty (cizích .part souborů ve složce si nevšímá)."""
+        for item in self._load():
+            folder = item.get('folder') or self.folder(ask=False)
+            if not item.get('title') or not folder or '://' in folder or not os.path.isdir(folder):
+                continue
+            own = re.compile(re.escape(safe_filename(item['title'])) + r'( \[[^\]]*\])?\.\w+\.part(\.idx)?$')
+            for name in os.listdir(folder):
+                if own.match(name):
+                    try:
+                        os.remove(os.path.join(folder, name))
+                    except OSError:
+                        pass
 
     def _wait_if_paused(self, monitor, progress, heading, text, pct=0):
         """Čeká, dokud je stahování pozastavené. Vrací False, když se mezitím zrušilo."""
@@ -311,7 +344,7 @@ class Downloader:
         return monitor.abortRequested() or WINDOW.getProperty(PROP_CANCEL) == '1'
 
     def _download(self, item, progress, heading, monitor):
-        folder = self.folder(ask=False)
+        folder = item.get('folder') or self.folder(ask=False)
         if not folder:
             raise IOError('Není nastavena složka pro stahování')
         error = folder_ready(folder)

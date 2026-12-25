@@ -31,6 +31,11 @@
                         <heading>30021</heading>
                     </control>
                 </setting>
+                <setting id="download_ask" type="boolean" label="30024">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="download_quality" type="integer" label="30023">
                     <level>0</level>
                     <default>5</default>

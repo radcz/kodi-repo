@@ -97,8 +97,9 @@ def main_menu():
         li = xbmcgui.ListItem('Stažená videa')
         li.setArt({'icon': ICON, 'thumb': ICON, 'fanart': FANART})
         xbmcplugin.addDirectoryItem(HANDLE, folder, li, isFolder=True)
+    add_action('Složka pro stahování: [COLOR gray]%s[/COLOR]' % (folder or 'nevybrána'), {'action': 'download_folder'})
     add_download_controls()
-    end_dir()
+    end_dir(cache=False)
 
 
 def add_download_controls():
@@ -464,6 +465,9 @@ def router(paramstring):
         download_page(site, params['url'])
     elif action == 'download_cancel':
         downloader().cancel()
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'download_folder':
+        downloader().change_folder()
         xbmc.executebuiltin('Container.Refresh')
     elif action == 'download_pause':
         downloader().pause()

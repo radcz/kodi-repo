@@ -1069,7 +1069,7 @@ def menu():
         xbmcplugin.addDirectoryItem(_handle, folder, li, True)
     state = download_state()
     queued = downloader().queued()
-    controls = []
+    controls = [('Složka pro stahování: [COLOR gray]{}[/COLOR]'.format(folder or 'nevybrána'), 'download_folder')]
     if state == 'running':
         controls.append(('[COLOR yellow]Pozastavit stahování[/COLOR]  [COLOR gray]({} ve frontě)[/COLOR]'.format(queued),
                          'download_pause'))
@@ -1185,6 +1185,9 @@ def router(paramstring):
         download_page(params['url'])
     elif action == 'download_cancel':
         downloader().cancel()
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'download_folder':
+        downloader().change_folder()
         xbmc.executebuiltin('Container.Refresh')
     elif action == 'download_pause':
         downloader().pause()

@@ -62,3 +62,7 @@ msgstr "Kvalita stahování (maximální)"
 msgctxt "#30016"
 msgid "Exactly 1080p only (skip others)"
 msgstr "Jen přesně 1080p (jiné přeskočit)"
+
+msgctxt "#30024"
+msgid "Ask for folder before downloading"
+msgstr "Před stahováním se zeptat na složku"
