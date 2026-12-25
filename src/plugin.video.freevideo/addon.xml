@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.freevideo" name="Video FREE" version="1.8.0" provider-name="radcz">
+<addon id="plugin.video.freevideo" name="Video FREE" version="1.8.1" provider-name="radcz">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
         <import addon="script.module.requests" version="2.22.0"/>
@@ -17,7 +17,8 @@
         <platform>all</platform>
         <license>GPL-3.0-or-later</license>
         <source>https://github.com/radcz/kodi-repo</source>
-        <news>1.8.0 - Oblíbené s hodnocením 1–3 hvězdičky úplně nahoře v hlavním menu (napříč všemi weby)
+        <news>1.8.1 - oprava stahování: chybějící složka se vytvoří, nedostupná složka nabídne výběr jiné a fronta se neztratí
+1.8.0 - Oblíbené s hodnocením 1–3 hvězdičky úplně nahoře v hlavním menu (napříč všemi weby)
 1.7.0 - stahování jde pozastavit, pokračovat (naváže i po restartu Kodi) a zrušit
 1.6.0 - Stáhnout celou stránku; stahování jen přesně v 1080p (jiné se přeskočí, výchozí, lze změnit v nastavení)
 1.5.0 - nové weby Lesbian8 (čistě lesbický), PornTrex (až 1080p), YouJizz, PornOne

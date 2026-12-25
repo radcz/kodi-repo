@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import tempfile
 import time
 from urllib.parse import urljoin
 
@@ -61,6 +62,26 @@ class SkipVideo(Exception):
     """Video nesplňuje požadovanou kvalitu - přeskočí se (není to chyba)."""
 
 
+class FolderError(Exception):
+    """Do složky pro stahování nejde zapisovat - fronta se zastaví, ale zůstane uložená."""
+
+
+def folder_ready(path):
+    """Složku případně vytvoří a ověří, že do ní jde zapisovat. Vrací '' nebo popis chyby."""
+    if '://' in path:  # síťová složka (smb://, nfs://...)
+        path = path.rstrip('/') + '/'
+        if xbmcvfs.exists(path) or xbmcvfs.mkdirs(path):
+            return ''
+        return 'síťová složka není dostupná'
+    try:
+        os.makedirs(path, exist_ok=True)
+        with tempfile.TemporaryFile(dir=path):
+            pass
+        return ''
+    except OSError as exc:
+        return str(exc)
+
+
 class Downloader:
     def __init__(self, addon, profile, log, notify):
         self.addon = addon
@@ -76,13 +97,37 @@ class Downloader:
         # ještě nenačetlo nová nastavení (doplněk aktualizovaný bez restartu)
         path = self.addon.getSetting('download_path') or self._config().get('download_path', '')
         if not path and ask:
-            path = xbmcgui.Dialog().browse(3, 'Kam ukládat stažená videa?', 'files')
-            if path:
-                try:
-                    self.addon.setSetting('download_path', path)
-                except Exception as exc:
-                    self.log('Nelze uložit nastavení: %s' % exc, xbmc.LOGWARNING)
-                self._save_config({'download_path': path})
+            path = self._ask_folder('Kam ukládat stažená videa?')
+        return path
+
+    def _ask_folder(self, heading):
+        path = xbmcgui.Dialog().browse(3, heading, 'files')
+        if path:
+            try:
+                self.addon.setSetting('download_path', path)
+            except Exception as exc:
+                self.log('Nelze uložit nastavení: %s' % exc, xbmc.LOGWARNING)
+            self._save_config({'download_path': path})
+        return path
+
+    def ready_folder(self):
+        """Složka připravená k zápisu; když uložená nejde použít, zeptá se na jinou. '' = nic."""
+        path = self.folder()
+        if not path:
+            self.notify('Není nastavena složka pro stahování.', xbmcgui.NOTIFICATION_ERROR)
+            return ''
+        error = folder_ready(path)
+        if error:
+            self.log('Složku %s nelze použít: %s' % (path, error), xbmc.LOGWARNING)
+            path = self._ask_folder('Složka %s není dostupná, vyberte jinou' % path)
+            if not path:
+                self.notify('Složka pro stahování není dostupná.', xbmcgui.NOTIFICATION_ERROR)
+                return ''
+            error = folder_ready(path)
+            if error:
+                self.log('Složku %s nelze použít: %s' % (path, error), xbmc.LOGWARNING)
+                self.notify('Do složky nejde zapisovat: %s' % path, xbmcgui.NOTIFICATION_ERROR)
+                return ''
         return path
 
     def _config(self):
@@ -140,8 +185,7 @@ class Downloader:
 
     def enqueue(self, items):
         """items: seznam {'url', 'title'}; spustí zpracování fronty, pokud už neběží."""
-        if not self.folder():
-            self.notify('Není nastavena složka pro stahování.')
+        if not self.ready_folder():
             return
         queue = self._load()
         known = {i['url'] for i in queue}
@@ -181,7 +225,8 @@ class Downloader:
             self.notify('Stahování pokračuje.', xbmcgui.NOTIFICATION_INFO)
         elif self._load():
             # např. po restartu Kodi: fronta zůstala uložená, rozstažené soubory navážou
-            self.run()
+            if self.ready_folder():
+                self.run()
         else:
             self.notify('Fronta stahování je prázdná.', xbmcgui.NOTIFICATION_INFO)
 
@@ -216,6 +261,7 @@ class Downloader:
         progress = xbmcgui.DialogProgressBG()
         progress.create('Video FREE', 'Připravuji stahování...')
         done = failed = skipped = 0
+        folder_error = ''
         try:
             while not monitor.abortRequested() and WINDOW.getProperty(PROP_CANCEL) != '1':
                 queue = self._load()
@@ -234,6 +280,10 @@ class Downloader:
                         done += 1
                     else:
                         failed += 1
+                except FolderError as exc:
+                    folder_error = str(exc)
+                    self.log('Stahování zastaveno, fronta zůstává: %s' % exc, xbmc.LOGWARNING)
+                    break
                 except SkipVideo as exc:
                     skipped += 1
                     self.log('Přeskakuji %s: %s' % (item.get('url'), exc))
@@ -250,6 +300,8 @@ class Downloader:
             WINDOW.clearProperty(PROP_CANCEL)
         if cancelled:
             self.notify('Stahování zrušeno. Staženo: %d' % done, xbmcgui.NOTIFICATION_INFO)
+        elif folder_error:
+            self.notify('Složka pro stahování není dostupná. Fronta zůstala uložená.', xbmcgui.NOTIFICATION_ERROR)
         elif done or failed or skipped:
             self.notify('Stahování dokončeno: %d OK%s%s' % (
                 done, ', %d chyb' % failed if failed else '',
@@ -262,6 +314,9 @@ class Downloader:
         folder = self.folder(ask=False)
         if not folder:
             raise IOError('Není nastavena složka pro stahování')
+        error = folder_ready(folder)
+        if error:
+            raise FolderError('%s: %s' % (folder, error))
         site = sites.get(item.get('site'))
         streams, info = site.get_streams(item['url'])
         if not streams:
