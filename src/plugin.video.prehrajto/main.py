@@ -25,6 +25,7 @@ import hjson
 import xbmcvfs
 
 from resources.lib.downloader import Downloader, SkipVideo, download_state
+from resources.lib.marks import Marks
 
 
 _url = sys.argv[0]
@@ -634,7 +635,7 @@ def resolve_download(item):
     content = safe_request_get(page, cookies=cookies).content
     w, h = video_resolution(content)
     label = resolution_label(w, h)
-    if addon.getSetting('download_min_2k') != 'false' and not label:
+    if addon.getSetting('download_min_2k') != 'false' and not label and not item.get('any_quality'):
         raise SkipVideo('rozlišení %s není 2K/4K' % ('%dx%d' % (w, h) if w or h else 'neznámé'))
     file, sub = get_link(content)
     file = premium_file_url(page, cookies, file)
@@ -672,27 +673,133 @@ def download_page(page_url):
         if addon.getSetting('download_min_2k') != 'false' else ''
     if not xbmcgui.Dialog().yesno('Prehraj.to', 'Stáhnout všech {} videí z této stránky?{}'.format(len(videos), rule)):
         return
-    downloader().enqueue([{'url': v['url'], 'title': v['title']} for v in videos])
+    downloader().enqueue([{'url': v['url'], 'title': v['title'], 'thumb': v['thumb']} for v in videos])
 
 
-def download_multi(page_url):
-    cookies = None
-    if addon.getSetting('email'):
-        premium, cookies = get_premium(quiet=True)
-        cookies = cookies if premium else None
+def downloads_menu():
+    """Přehled stahování: co se stahuje, čeká, nepovedlo se a je hotové."""
+    dl = downloader()
+    state, now = download_state(), dl.now()
+    waiting, failed, finished = dl.waiting(), dl.failed(), dl.finished()
+
+    def add(label, query=None, path='', thumb='', ctx=()):
+        li = xbmcgui.ListItem(label)
+        li.setArt({'icon': thumb or ICON, 'thumb': thumb or ICON})
+        li.addContextMenuItems([(name, 'RunPlugin(%s)' % get_url(**q)) for name, q in ctx])
+        xbmcplugin.addDirectoryItem(_handle, path or get_url(**query), li, isFolder=False)
+
+    if state == 'running':
+        add('[COLOR yellow][B]Pozastavit stahování[/B][/COLOR]', {'action': 'download_pause'})
+    elif dl.remaining():
+        add('[COLOR lime][B]Pokračovat ve stahování (%d)[/B][/COLOR]' % dl.remaining(), {'action': 'download_resume'})
+    if waiting:
+        add('Zrušit stahování a vyprázdnit frontu', {'action': 'download_cancel'})
+    if finished or failed:
+        add('Vyčistit hotová a nestažená ze seznamu [COLOR gray](soubory zůstanou)[/COLOR]', {'action': 'downloads_clear'})
+    if not (waiting or failed or finished):
+        add('Nic se nestahuje a nic nečeká.', {'action': 'downloads_refresh'})
+    for n, i in enumerate(waiting):
+        title, ctx = i.get('title') or i['url'], [('Odebrat ze seznamu', {'action': 'download_remove', 'url': i['url']})]
+        if n == 0 and state:
+            word = 'STAHUJE SE' if state == 'running' else 'POZASTAVENO'
+            label = '[COLOR yellow]%s %d %%[/COLOR]  %s' % (word, now.get('pct', 0), now.get('text') or title)
+            add(label, {'action': 'download_toggle'}, thumb=i.get('thumb'))
+        else:
+            add('[COLOR gray]ČEKÁ[/COLOR]  %s' % title, {'action': 'downloads_refresh'}, thumb=i.get('thumb'), ctx=ctx)
+    for i in failed:
+        word = '[COLOR orange]PŘESKOČENO[/COLOR]' if i.get('skipped') else '[COLOR red]NESTAŽENO[/COLOR]'
+        add('%s  %s  [COLOR gray](%s – kliknutím stáhnout%s)[/COLOR]' % (
+            word, i.get('title') or i['url'], i.get('error', '')[:80],
+            ' v dostupné kvalitě' if i.get('skipped') else ' znovu'),
+            {'action': 'download_retry', 'url': i['url']}, thumb=i.get('thumb'),
+            ctx=[('Odebrat ze seznamu', {'action': 'download_remove', 'url': i['url']})])
+    for i in reversed(finished):
+        add('[COLOR lime]STAŽENO[/COLOR]  %s' % (i.get('title') or i['url']), path=i['path'], thumb=i.get('thumb'))
+    xbmcplugin.addSortMethod(_handle, xbmcplugin.SORT_METHOD_UNSORTED)
+    xbmcplugin.endOfDirectory(_handle, cacheToDisc=False)
+
+
+def show_grid():
+    """Přepne výpis na mřížku s velkými náhledy (skiny odvozené od Estuary; jde vypnout v nastavení)."""
+    if addon.getSetting('grid_view') == 'false':
+        return
+    here = sys.argv[0] + sys.argv[2]
+    monitor = xbmc.Monitor()
+    tries = 0
+    for _ in range(40):  # počkat, až Kodi výpis opravdu zobrazí, jinak by se přepnulo předchozí menu
+        if monitor.waitForAbort(0.2):
+            return
+        if xbmc.getInfoLabel('Container.FolderPath') != here or xbmc.getCondVisibility('Container.IsUpdating'):
+            if tries:
+                return  # uživatel mezitím odešel jinam
+            continue
+        # první přepnutí se při otevírání okna může ztratit, proto se ověřuje a zopakuje
+        if xbmc.getCondVisibility('Control.IsVisible(500)') or tries >= 4:
+            return
+        xbmc.executebuiltin('Container.SetViewMode(500)')
+        tries += 1
+
+
+def mark_label(marked, title):
+    return ('[COLOR lime]■[/COLOR]  ' if marked else '□  ') + title
+
+
+def select_page(page_url):
+    """Stránka výsledků pro zaškrtávání (z paměti, nebo znovu z webu)."""
+    page = Marks(PROFILE).page(page_url)
+    if page is None:
+        cookies = None
+        if addon.getSetting('email'):
+            premium, cookies = get_premium(quiet=True)
+            cookies = cookies if premium else None
+        page = Marks(PROFILE).save_page(page_url, *fetch_search_page(page_url, cookies))
+    return page
+
+
+def select_videos(page_url, page_no=1):
+    """Výpis s náhledy, kde kliknutí video zaškrtne / odškrtne."""
     try:
-        videos, _ = fetch_search_page(page_url, cookies)
+        page = select_page(page_url)
     except Exception as e:
         log('Výběr videí ke stažení selhal: {}'.format(e), xbmc.LOGWARNING)
-        videos = []
-    if not videos:
-        notify('Na stránce nejsou žádná videa')
+        notify_error('Stránku se nepodařilo načíst')
+        xbmcplugin.endOfDirectory(_handle, succeeded=False)
         return
-    labels = ['{}  [COLOR gray]{}[/COLOR]'.format(v['title'], v['info']) for v in videos]
-    chosen = xbmcgui.Dialog().multiselect('Vyberte videa ke stažení', labels)
-    if not chosen:
+    marked = Marks(PROFILE).urls()
+    for label, query in (
+            ('[COLOR lime][B]Stáhnout označené ({})[/B][/COLOR]'.format(len(marked)), {'action': 'mark_download'}),
+            ('Označit / odznačit celou stránku', {'action': 'mark_page', 'url': page_url}),
+            ('Zrušit všechna označení', {'action': 'mark_clear'})):
+        li = xbmcgui.ListItem(label)
+        li.setArt({'icon': ICON, 'thumb': ICON})
+        xbmcplugin.addDirectoryItem(_handle, get_url(**query), li, False)
+    xbmcplugin.setContent(_handle, 'videos')
+    for v in page['videos']:
+        label = '{}  [COLOR gray]({})[/COLOR]'.format(mark_label(v['url'] in marked, v['title']), v['info'])
+        li = xbmcgui.ListItem(label)
+        set_video_info(li, title=label, mediatype='video', duration=v['duration'])
+        li.setArt({'thumb': v['thumb'], 'icon': v['thumb'], 'poster': v['thumb']})
+        li.addContextMenuItems([('Přehrát ukázku', 'PlayMedia({})'.format(get_url(action='play', link=v['url'])))])
+        xbmcplugin.addDirectoryItem(_handle, get_url(action='mark', url=v['url'], title=v['title'], thumb=v['thumb']), li, False)
+    if page['next']:
+        li = xbmcgui.ListItem('[B]Další >>[/B]  (strana {})'.format(page_no + 1))
+        xbmcplugin.addDirectoryItem(_handle, get_url(action='select', url=page['next'], page=page_no + 1), li, True)
+    xbmcplugin.addSortMethod(_handle, xbmcplugin.SORT_METHOD_UNSORTED)
+    xbmcplugin.endOfDirectory(_handle, cacheToDisc=False)
+    show_grid()
+
+
+def mark_download():
+    items = Marks(PROFILE).items()
+    if not items:
+        notify('Nejdřív zaškrtněte nějaká videa')
         return
-    downloader().enqueue([{'url': videos[i]['url'], 'title': videos[i]['title']} for i in chosen])
+    downloader().enqueue(items, on_added=mark_clear)
+
+
+def mark_clear():
+    Marks(PROFILE).clear()
+    xbmc.executebuiltin('Container.Refresh')
 
 
 # ---------------------------------------------------------------------------
@@ -825,9 +932,10 @@ def search(name, page_url=None, page_no=1):
         li = xbmcgui.ListItem('[COLOR deepskyblue]Stáhnout celou stránku ({} videí)[/COLOR]'.format(len(videos)))
         li.setArt({'icon': ICON, 'thumb': ICON})
         xbmcplugin.addDirectoryItem(_handle, get_url(action='download_page', url=first_page), li, False)
-        li = xbmcgui.ListItem('[COLOR deepskyblue]Stáhnout více videí z této stránky...[/COLOR]')
+        Marks(PROFILE).save_page(first_page, videos, next_url)
+        li = xbmcgui.ListItem('[COLOR deepskyblue]Zaškrtnout videa ke stažení[/COLOR]')
         li.setArt({'icon': ICON, 'thumb': ICON})
-        xbmcplugin.addDirectoryItem(_handle, get_url(action='download_multi', url=first_page), li, False)
+        xbmcplugin.addDirectoryItem(_handle, get_url(action='select', url=first_page, page=page_no), li, True)
 
     xbmcplugin.setContent(_handle, 'videos')
     for v in videos:
@@ -836,8 +944,8 @@ def search(name, page_url=None, page_no=1):
         list_item.setArt({'thumb': v['thumb'], 'icon': v['thumb'], 'poster': v['thumb']})
         list_item.setProperty('IsPlayable', 'true')
         list_item.addContextMenuItems([
-            ('Stáhnout', 'RunPlugin({})'.format(get_url(action='download', url=v['url'], title=v['title']))),
-            ('Stáhnout více z této stránky...', 'RunPlugin({})'.format(get_url(action='download_multi', url=first_page))),
+            ('Stáhnout', 'RunPlugin({})'.format(get_url(action='download', url=v['url'], title=v['title'], thumb=v['thumb']))),
+            ('Zaškrtnout videa ke stažení', 'Container.Update({})'.format(get_url(action='select', url=first_page, page=page_no))),
             ('Stáhnout celou stránku', 'RunPlugin({})'.format(get_url(action='download_page', url=first_page))),
             ('Pozastavit / pokračovat ve stahování', 'RunPlugin({})'.format(get_url(action='download_toggle'))),
             ('Zrušit stahování', 'RunPlugin({})'.format(get_url(action='download_cancel'))),
@@ -852,6 +960,7 @@ def search(name, page_url=None, page_no=1):
     xbmcplugin.addSortMethod(_handle, xbmcplugin.SORT_METHOD_UNSORTED)
     xbmcplugin.addSortMethod(_handle, xbmcplugin.SORT_METHOD_DURATION)
     xbmcplugin.endOfDirectory(_handle, cacheToDisc=False)
+    show_grid()
 
 
 # ---------------------------------------------------------------------------
@@ -1068,7 +1177,11 @@ def menu():
         li.setArt({'icon': ICON, 'thumb': ICON})
         xbmcplugin.addDirectoryItem(_handle, folder, li, True)
     state = download_state()
-    queued = downloader().queued()
+    queued = downloader().remaining()
+    li = xbmcgui.ListItem('[B]Přehled stahování[/B]  [COLOR gray](zbývá {}, staženo {})[/COLOR]'.format(
+        queued, len(downloader().finished())))
+    li.setArt({'icon': ICON, 'thumb': ICON})
+    xbmcplugin.addDirectoryItem(_handle, get_url(action='downloads'), li, True)
     controls = [('Složka pro stahování: [COLOR gray]{}[/COLOR]'.format(folder or 'nevybrána'), 'download_folder')]
     if state == 'running':
         controls.append(('[COLOR yellow]Pozastavit stahování[/COLOR]  [COLOR gray]({} ve frontě)[/COLOR]'.format(queued),
@@ -1178,13 +1291,41 @@ def router(paramstring):
     elif action == 'qr':
         show_qr(params['url'])
     elif action == 'download':
-        downloader().enqueue([{'url': params['url'], 'title': params.get('title') or title_from_url(params['url'])}])
-    elif action == 'download_multi':
-        download_multi(params['url'])
+        downloader().enqueue([{'url': params['url'], 'title': params.get('title') or title_from_url(params['url']),
+                               'thumb': params.get('thumb', '')}])
+    elif action == 'select':
+        select_videos(params['url'], int(params.get('page', 1)))
+    elif action == 'mark':
+        Marks(PROFILE).toggle({'url': params['url'], 'title': params.get('title') or title_from_url(params['url']),
+                               'thumb': params.get('thumb', '')})
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'mark_page':
+        Marks(PROFILE).toggle_all([{'url': v['url'], 'title': v['title'], 'thumb': v['thumb']} for v in select_page(params['url'])['videos']])
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'mark_clear':
+        mark_clear()
+    elif action == 'mark_download':
+        mark_download()
     elif action == 'download_page':
         download_page(params['url'])
     elif action == 'download_cancel':
+        count = downloader().queued()
+        if count and not xbmcgui.Dialog().yesno('Prehraj.to', 'Zrušit stahování a vyprázdnit frontu (%d videí)?' % count):
+            return
         downloader().cancel()
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'downloads':
+        downloads_menu()
+    elif action == 'downloads_refresh':
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'downloads_clear':
+        downloader().clear_lists()
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'download_remove':
+        downloader().remove(params['url'])
+        xbmc.executebuiltin('Container.Refresh')
+    elif action == 'download_retry':
+        downloader().retry(params['url'])
         xbmc.executebuiltin('Container.Refresh')
     elif action == 'download_folder':
         downloader().change_folder()
@@ -1198,7 +1339,9 @@ def router(paramstring):
     elif action == 'download_toggle':
         if download_state() == 'running':
             downloader().pause()
+            xbmc.executebuiltin('Container.Refresh')
         else:
+            xbmc.executebuiltin('Container.Refresh')
             downloader().resume()
     else:
         log('Neznámá akce: {}'.format(action), xbmc.LOGWARNING)

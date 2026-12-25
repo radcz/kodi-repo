@@ -66,3 +66,7 @@ msgstr "Jen přesně 1080p (jiné přeskočit)"
 msgctxt "#30024"
 msgid "Ask for folder before downloading"
 msgstr "Před stahováním se zeptat na složku"
+
+msgctxt "#30025"
+msgid "Show videos as a grid with large thumbnails"
+msgstr "Zobrazovat videa jako mřížku s velkými náhledy"

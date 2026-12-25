@@ -21,6 +21,8 @@ WINDOW = xbmcgui.Window(10000)
 PROP_RUNNING = 'plugin.video.prehrajto.dl_running'
 PROP_CANCEL = 'plugin.video.prehrajto.dl_cancel'
 PROP_PAUSE = 'plugin.video.prehrajto.dl_pause'
+PROP_NOW = 'plugin.video.prehrajto.dl_now'
+PROP_DONE = 'plugin.video.prehrajto.dl_done'
 
 
 def download_state():
@@ -28,6 +30,33 @@ def download_state():
     if WINDOW.getProperty(PROP_RUNNING) != '1':
         return ''
     return 'paused' if WINDOW.getProperty(PROP_PAUSE) == '1' else 'running'
+
+
+class Progress:
+    """Lišta v rohu Kodi; stav zároveň ukládá pro přehled stahování a otevřený přehled obnovuje."""
+
+    def __init__(self, heading, text):
+        self.bar = xbmcgui.DialogProgressBG()
+        self.bar.create(heading, text)
+        self.last = time.time()
+
+    def update(self, pct=0, heading='', text=''):
+        self.bar.update(pct, heading, text)
+        WINDOW.setProperty(PROP_NOW, json.dumps({'pct': pct, 'text': text}))
+        if time.time() - self.last > 5:
+            self.last = time.time()
+            refresh_overview()
+
+    def close(self):
+        self.bar.close()
+        WINDOW.clearProperty(PROP_NOW)
+
+
+def refresh_overview():
+    """Překreslí přehled stahování, pokud ho má uživatel právě otevřený."""
+    if xbmc.getInfoLabel('Container.FolderPath').endswith('action=downloads') and \
+            not xbmc.getCondVisibility('System.HasActiveModalDialog'):
+        xbmc.executebuiltin('Container.Refresh')
 
 
 class SkipVideo(Exception):
@@ -61,6 +90,7 @@ class Downloader:
         self.addon = addon
         self.profile = profile
         self.queue_file = os.path.join(profile, 'download_queue.json')
+        self.failed_file = os.path.join(profile, 'download_failed.json')
         self.log = log
         self.notify = notify
         self.resolver = resolver
@@ -141,7 +171,83 @@ class Downloader:
         with open(self.queue_file, 'w', encoding='utf-8') as f:
             json.dump(items, f, ensure_ascii=False)
 
-    def enqueue(self, items):
+    # --- přehled stahování ---
+
+    def finished(self):
+        """Stažená videa od spuštění Kodi (po jeho zavření seznam sám zmizí, soubory zůstávají)."""
+        try:
+            return json.loads(WINDOW.getProperty(PROP_DONE) or '[]')
+        except ValueError:
+            return []
+
+    def _add_finished(self, item):
+        rest = [i for i in self.finished() if i['url'] != item['url']]
+        WINDOW.setProperty(PROP_DONE, json.dumps(rest + [item]))
+
+    def failed(self):
+        """Nestažená videa s důvodem ('error'); zůstávají uložená i po zavření Kodi."""
+        try:
+            with open(self.failed_file, 'r', encoding='utf-8') as f:
+                return [i for i in json.load(f) if isinstance(i, dict) and i.get('url')]
+        except (OSError, ValueError):
+            return []
+
+    def _save_failed(self, items):
+        os.makedirs(self.profile, exist_ok=True)
+        with open(self.failed_file, 'w', encoding='utf-8') as f:
+            json.dump(items, f, ensure_ascii=False)
+
+    def _add_failed(self, item, error, skipped=False):
+        rest = [i for i in self.failed() if i['url'] != item['url']]
+        self._save_failed(rest + [dict(item, error=error, skipped=skipped)])
+
+    def waiting(self):
+        return self._load()
+
+    def now(self):
+        """Průběh právě stahovaného videa {'pct', 'text'}."""
+        try:
+            return json.loads(WINDOW.getProperty(PROP_NOW) or '{}')
+        except ValueError:
+            return {}
+
+    def remaining(self):
+        """Kolik videí stáhne tlačítko Pokračovat (čekající + neúspěšná, bez přeskočených kvůli kvalitě)."""
+        return len(self._load()) + len([i for i in self.failed() if not i.get('skipped')])
+
+    def _requeue(self, chosen):
+        """Vrátí nestažená videa zpátky na konec fronty."""
+        urls = {i['url'] for i in chosen}
+        queue = self._load()
+        have = {i['url'] for i in queue}
+        for i in chosen:
+            if i['url'] not in have:
+                # přeskočené kvůli kvalitě a znovu vyžádané: vezme se nejlepší dostupná kvalita
+                item = {k: v for k, v in i.items() if k not in ('error', 'skipped')}
+                queue.append(dict(item, any_quality=True) if i.get('skipped') else item)
+        self._save(queue)
+        self._save_failed([i for i in self.failed() if i['url'] not in urls])
+
+    def retry(self, url):
+        self._requeue([i for i in self.failed() if i['url'] == url])
+        self.resume()
+
+    def remove(self, url):
+        """Odebere video z přehledu (čekající i nestažené); právě stahované se ruší přes Zrušit."""
+        queue = self._load()
+        if WINDOW.getProperty(PROP_RUNNING) == '1' and queue and queue[0]['url'] == url:
+            self.notify('Toto video se právě stahuje.', xbmcgui.NOTIFICATION_INFO)
+            return
+        self._cleanup_parts([i for i in queue if i['url'] == url])
+        self._save([i for i in self._load() if i['url'] != url])
+        self._save_failed([i for i in self.failed() if i['url'] != url])
+
+    def clear_lists(self):
+        """Vyčistí hotová a nestažená; frontu ani soubory nemaže."""
+        WINDOW.clearProperty(PROP_DONE)
+        self._save_failed([])
+
+    def enqueue(self, items, on_added=None):
         folder = self.choose_folder()
         if not folder:
             return
@@ -149,6 +255,10 @@ class Downloader:
         known = {i['url'] for i in queue}
         added = [dict(i, folder=folder) for i in items if i['url'] not in known]
         self._save(queue + added)
+        urls = {i['url'] for i in items}
+        self._save_failed([i for i in self.failed() if i['url'] not in urls])
+        if on_added:
+            on_added()
         if WINDOW.getProperty(PROP_RUNNING) == '1':
             self.notify('Přidáno do fronty stahování: %d' % len(added))
             return
@@ -179,6 +289,7 @@ class Downloader:
 
     def resume(self):
         WINDOW.clearProperty(PROP_PAUSE)
+        self._requeue([i for i in self.failed() if not i.get('skipped')])
         if WINDOW.getProperty(PROP_RUNNING) == '1':
             self.notify('Stahování pokračuje.')
         elif self._load():
@@ -187,9 +298,9 @@ class Downloader:
         else:
             self.notify('Fronta stahování je prázdná.')
 
-    def _cleanup_parts(self):
+    def _cleanup_parts(self, items=None):
         """Smaže rozstažené soubory videí z fronty (cizích .part souborů ve složce si nevšímá)."""
-        for item in self._load():
+        for item in self._load() if items is None else items:
             folder = item.get('folder') or self.folder(ask=False)
             if not item.get('title') or not folder or '://' in folder or not os.path.isdir(folder):
                 continue
@@ -216,8 +327,7 @@ class Downloader:
         WINDOW.clearProperty(PROP_CANCEL)
         WINDOW.clearProperty(PROP_PAUSE)
         monitor = xbmc.Monitor()
-        progress = xbmcgui.DialogProgressBG()
-        progress.create('Prehraj.to', 'Připravuji stahování...')
+        progress = Progress('Prehraj.to', 'Připravuji stahování...')
         done = failed = skipped = 0
         folder_error = ''
         try:
@@ -235,6 +345,7 @@ class Downloader:
                         break  # Kodi se vypíná: položka zůstane ve frontě a po restartu se naváže
                     if ok:
                         done += 1
+                        self._add_finished(dict(item, path=ok))
                     else:
                         failed += 1
                 except FolderError as exc:
@@ -243,12 +354,15 @@ class Downloader:
                     break
                 except SkipVideo as exc:
                     skipped += 1
+                    self._add_failed(item, str(exc), skipped=True)
                     self.log('Přeskakuji %s: %s' % (item.get('url'), exc))
                 except Exception as exc:  # chyba jednoho videa nesmí zastavit frontu
                     failed += 1
+                    self._add_failed(item, str(exc))
                     self.log('Stahování selhalo (%s): %s' % (item.get('url'), exc), xbmc.LOGWARNING)
                     self.notify('Nepodařilo se stáhnout: %s' % item.get('title', ''), xbmcgui.NOTIFICATION_ERROR)
                 self._save([i for i in self._load() if i['url'] != item['url']])
+                refresh_overview()
         finally:
             progress.close()
             WINDOW.clearProperty(PROP_RUNNING)
@@ -283,7 +397,7 @@ class Downloader:
         target = join_path(folder, base + '.' + (src.get('ext') or 'mp4'))
         if xbmcvfs.exists(target):
             self.log('Už staženo: %s' % target)
-            return True
+            return target
         if src.get('subtitle'):
             try:
                 sub = requests.get(src['subtitle'], timeout=TIMEOUT, headers=src.get('headers'))
@@ -349,7 +463,7 @@ class Downloader:
                 xbmcvfs.delete(part)
         if not xbmcvfs.rename(part, target):
             raise IOError('nelze přejmenovat %s' % part)
-        return True
+        return target
 
     def _open_range(self, src, f, got, local):
         """Otevře soubor od bajtu got; když server Range neumí, začne znovu od nuly."""

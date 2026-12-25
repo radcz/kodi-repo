@@ -66,3 +66,7 @@ msgstr ""
 msgctxt "#30024"
 msgid "Ask for folder before downloading"
 msgstr ""
+
+msgctxt "#30025"
+msgid "Show videos as a grid with large thumbnails"
+msgstr ""
