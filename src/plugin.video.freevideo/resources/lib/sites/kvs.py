@@ -4,7 +4,7 @@
 Přehrávají se jen nešifrované odkazy video_url (get_file); zašifrované "function/0/..." ne.
 """
 import re
-from urllib.parse import quote, urlsplit, parse_qsl
+from urllib.parse import quote, unquote, urlsplit, parse_qsl
 
 from resources.lib import common
 
@@ -37,7 +37,7 @@ class KVSSite(common.Site):
             query = ['mode=async', 'function=get_block', 'block_id=' + block]
             for k, v in pairs:
                 for key in k.split('+'):
-                    query.append('%s=%s' % (key, quote(v.lstrip('0') or v)))
+                    query.append('%s=%s' % (key, quote(unquote(v.lstrip('0') or v))))
             return url.split('?', 1)[0] + '?' + '&'.join(query)
         m = re.search(r'<link rel="next" href="([^"]+)"', page) or \
             re.search(r'<a[^>]+class="[^"]*\bnext\b[^"]*"[^>]*href="([^"#][^"]*)"', page) or \

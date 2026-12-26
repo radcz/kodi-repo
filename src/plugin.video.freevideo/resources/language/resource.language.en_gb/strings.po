@@ -70,3 +70,11 @@ msgstr ""
 msgctxt "#30025"
 msgid "Show videos as a grid with large thumbnails"
 msgstr ""
+
+msgctxt "#30026"
+msgid "Detect real resolution and missing thumbnails (loads video details)"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Group videos by quality"
+msgstr ""

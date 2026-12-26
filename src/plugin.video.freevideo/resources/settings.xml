@@ -23,6 +23,16 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="detect_quality" type="boolean" label="30026">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="group_quality" type="boolean" label="30027">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="2" label="30020">
                 <setting id="download_path" type="path" label="30021" help="30022">

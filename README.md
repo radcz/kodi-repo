@@ -7,7 +7,7 @@ Veřejný repozitář doplňků pro [Kodi](https://kodi.tv) 19, 20 a 21. Funguje
 | `repository.radek` | 1.0.3 | tento repozitář, přes který se doplňky instalují a aktualizují |
 | `plugin.video.sosac-2` | 3.1.2.9 | Sosac.TV s opravami, stahováním offline ve 4K; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
 | `plugin.video.prehrajto` | 2.0.6.0 | Prehraj.to česky: hledání s náhledy, stahování jen ve 4K/2K, celá stránka najednou; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit (vyžaduje Premium) |
-| `plugin.video.freevideo` | 1.9.0 | Video FREE: 14 webů, Oblíbené s hvězdičkami 1–3 úplně nahoře, lesbické výpisy vždy nahoře, stahování celé stránky, jen přesně 1080p; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
+| `plugin.video.freevideo` | 1.10.0 | Video FREE: 21 webů, videa barevně podle rozlišení, náhledy ve všech seznamech, Oblíbené s hvězdičkami 1–3 úplně nahoře, lesbické výpisy vždy nahoře, stahování celé stránky, jen přesně 1080p; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
 | `repository.dobbelina` | 1.0.4.1 | repozitář Dobbelina (Cumination) s vlastní ikonou |
 | `repository.slyguy` | 0.0.9 | repozitář SlyGuy, z něj se instaluje HBO Max (viz níže) |
 

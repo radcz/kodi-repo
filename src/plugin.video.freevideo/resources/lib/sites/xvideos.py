@@ -12,15 +12,22 @@ def parse_xv_videos(site, page):
     blocks = re.split(r'<div\s+id="video_|id="video-thumb-', page)[1:]
     for block in blocks:
         block = block.split('xv.thumbs.prepareVideo', 1)[0][:6000]
+        title = re.search(r'<a[^>]+href="/(?:search-)?video[^"]+"[^>]*\btitle="([^"]+)"', block) or \
+            re.search(r'\btitle="([^"]+)"', block) or re.search(r'\balt="([^"]+)"', block)
         m = re.search(r'href="(/video[.\-][^"]+)"', block)
-        if not m:
+        eid = re.search(r'data-eid="(\w+)"', block)
+        if m:
+            path = m.group(1)
+        elif eid:
+            # weby občas místo odkazu na video pošlou dočasný /search-video/...; adresa se složí z ID videa
+            slug = re.sub(r'[^a-z0-9]+', '_', common.clean(title.group(1)).lower()).strip('_') if title else ''
+            path = '/video%s%s/%s' % (site.VIDEO_SEP, eid.group(1), slug or '_')
+        else:
             continue
-        url = site.absolute(m.group(1))
+        url = site.absolute(path)
         if url in seen:
             continue
         seen.add(url)
-        title = re.search(r'<a[^>]+href="/video[^"]+"[^>]*\btitle="([^"]+)"', block) or \
-            re.search(r'\btitle="([^"]+)"', block) or re.search(r'\balt="([^"]+)"', block)
         thumb = re.search(r'data-src="([^"]+\.jpg[^"]*)"', block) or re.search(r'data-srcset="([^"]+\.jpg)"', block)
         dur = re.search(r'class="duration">\s*\(?([^<)]+)', block) or \
             re.search(r'(?:metadata"[^>]*>|class="left">)(?:.|\n)*?(\d+\s*(?:h|min|sec)[^<\-]*)', block)
@@ -68,6 +75,7 @@ class XVideos(common.Site):
     BASE_URL = 'https://www.xvideos.com/'
     LESBIAN_MENU = [('Lesbičky', '/c/Lesbian-26')]
     LANG = 'cs-CZ,cs;q=0.9,en;q=0.6'
+    VIDEO_SEP = '.'  # /video.ID/nazev
 
     def menu(self, sub=None):
         return [

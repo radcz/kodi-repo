@@ -14,6 +14,7 @@ class XNXX(common.Site):
     BASE_URL = 'https://www.xnxx.com/'
     LESBIAN_MENU = [('Lesbičky', '/search/lesbian')]
     LANG = 'cs-CZ,cs;q=0.9,en;q=0.6'
+    VIDEO_SEP = '-'  # /video-ID/nazev
 
     def menu(self, sub=None):
         return [

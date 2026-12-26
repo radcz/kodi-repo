@@ -51,10 +51,10 @@ class Marks:
     def clear(self):
         self._write(self.file, [])
 
-    def page(self, url):
+    def page(self, url, ttl=PAGE_TTL):
         """Uložená stránka {'videos', 'next', 'pages'} nebo None."""
         data = self._read(self.page_file, {})
-        if data.get('url') == url and time.time() - data.get('time', 0) < PAGE_TTL:
+        if data.get('url') == url and time.time() - data.get('time', 0) < ttl:
             return data
         return None
 
