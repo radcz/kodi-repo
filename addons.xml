@@ -20,7 +20,7 @@
     </extension>
 </addon>
 
-<addon id="plugin.video.sosac-2" name="Sosac.TV" version="3.1.3.0" provider-name="zak">
+<addon id="plugin.video.sosac-2" name="Sosac.TV" version="3.1.3.1" provider-name="zak">
     <requires>
         <import addon="xbmc.python" version="3.0.0" />
 		<import addon="script.module.six" version="1.11.0"/>
@@ -46,6 +46,8 @@
 			<fanart>fanart.png</fanart>
         </assets>
         <news>
+3.1.3.1
+- Opraveno: volba "Zvolit stream automaticky" zase funguje, na kvalitu se ptá jen když je vypnutá
 3.1.3.0
 - Přeskočit úvod u seriálů: v ovládání přehrávače jednou označte začátek a konec, platí pro celou řadu
 - Hledat v Hlemist.kino: v místní nabídce, pod výsledky hledání a když video není dostupné (jen s nainstalovaným Hlemist.kino)

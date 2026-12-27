@@ -300,7 +300,7 @@ def pref_langs(urls, key1=None) :
             order.append(k)
     return order or [k for k in urls if isinstance(urls.get(k), dict)]
 
-def auto_stream(urls, key1=None, best_fallback=None) :
+def pick_auto_stream(urls, key1=None, best_fallback=None) :
     langs = pref_langs(urls, key1)
     for lk in langs :
         for q in UHD_KEYS :
@@ -319,7 +319,7 @@ def stream_for(urls, key1, key2) :
     # jazyk a kvalita konkrétního videa podle nastavení "Kvalita stahování"
     if quality_mode() == "0" :
         return pick_link(urls, key1, key2)
-    return auto_stream(urls, key1)
+    return pick_auto_stream(urls, key1)
 
 def make_resolver(link_id, key1, key2, sub_dest=None, with_subs=False) :
     # Odkaz na stream se zjistí až těsně před stažením (odkazy po čase vyprší).
@@ -3418,7 +3418,7 @@ def selectQual(mov_ser,m_id,link_id) :
         if not langs :
             dialog.ok("info",translate(30075))
             return None
-        lang = auto_stream(urls)[0] or langs[0]
+        lang = pick_auto_stream(urls)[0] or langs[0]
         return (lang, "UHD", "with sub" if "subtitles" in urls.get(lang, {}) else "")
     if mov_ser == "serials" or mov_ser == "movies" :
         url = set_streamujtv_info(link_id)
@@ -3575,11 +3575,11 @@ def downloadPlug(mov_ser,m_id,link_id):
         suivi_list.extend(info_list)
         if len(suivi_list) == 0 : return                                               
         if quality_mode() != "0" :
-            k1, k2 = auto_stream(data['URL'])
+            k1, k2 = pick_auto_stream(data['URL'])
             if not k1 :
                 if quality_mode() == "1" and not dialog.yesno(translate(30402), translate(30452)) :
                     return
-                k1, k2 = auto_stream(data['URL'], best_fallback=True)
+                k1, k2 = pick_auto_stream(data['URL'], best_fallback=True)
             answ = next((n for n, x in enumerate(suivi_list) if x[0] == k1 and x[1] == k2), -1)
         else :
             try :
