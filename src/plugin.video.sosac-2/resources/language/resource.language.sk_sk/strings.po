@@ -1624,3 +1624,59 @@ msgstr "Profil: %s"
 msgctxt "#30474"
 msgid "The main profile is shared with sosac.tv and other devices. Other profiles keep watched status and resume positions only in this Kodi."
 msgstr "Hlavný profil je zdieľaný so sosac.tv a ostatnými zariadeniami. Ostatné profily si pamätajú zhliadnuté len v tomto Kodi."
+
+msgctxt "#30475"
+msgid "Mark start of intro"
+msgstr "Označiť začiatok úvodu"
+
+msgctxt "#30476"
+msgid "Mark end of intro"
+msgstr "Označiť koniec úvodu"
+
+msgctxt "#30477"
+msgid "Intro %s"
+msgstr "Úvod %s"
+
+msgctxt "#30478"
+msgid "Skip to end of intro"
+msgstr "Prejsť na koniec úvodu"
+
+msgctxt "#30479"
+msgid "Mark again"
+msgstr "Označiť znova"
+
+msgctxt "#30480"
+msgid "Delete for this season"
+msgstr "Zmazať pri tejto sérii"
+
+msgctxt "#30481"
+msgid "Intro starts at %s. Press again where it ends."
+msgstr "Úvod sa začína v %s. Na jeho konci stlačte tlačidlo znova."
+
+msgctxt "#30482"
+msgid "Saved for the whole season: %s"
+msgstr "Uložené pre celú sériu: %s"
+
+msgctxt "#30483"
+msgid "Over 5 minutes, so the start is now %s."
+msgstr "Viac ako 5 minút, začiatok je teda nanovo v %s."
+
+msgctxt "#30484"
+msgid "Intro deleted"
+msgstr "Úvod zmazaný"
+
+msgctxt "#30485"
+msgid "Skip intro"
+msgstr "Preskočiť úvod"
+
+msgctxt "#30486"
+msgid "Search in Hlemist.kino"
+msgstr "Hľadať v Hlemist.kino"
+
+msgctxt "#30487"
+msgid "Search \"%s\" in Hlemist.kino"
+msgstr "Hľadať „%s“ v Hlemist.kino"
+
+msgctxt "#30488"
+msgid "The video is not available. Search for it in Hlemist.kino?"
+msgstr "Video nie je dostupné. Hľadať ho v Hlemist.kino?"

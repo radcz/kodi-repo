@@ -5,6 +5,7 @@ import xbmc
 from xbmcgui import ListItem
 import routing
 from resources.lib.util import *
+from resources.lib import intro
 
 # pour les sous titres
 # https://github.com/amet/service.subtitles.demo/blob/master/service.subtitles.demo/service.py
@@ -224,6 +225,7 @@ class cPlayerList2(xbmc.Player):
                 x = mplaylist[n] 
                 self.typ_vid, self.stream_id, self.sURL, self.timeresumepoint, self.tot_time, self.Subtitles_file, self.title =  x
                 self.SubtitleActive = False
+                intro.announce(self.sURL, self.title, append=n > 0)
                 self.item = ListItem(self.title)
                 self.item.setPath(self.sURL)
                 self.item.setProperty('isFolder', 'false')

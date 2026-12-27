@@ -5,7 +5,7 @@ Veřejný repozitář doplňků pro [Kodi](https://kodi.tv) 19, 20 a 21. Funguje
 | Doplněk | Verze | Popis |
 |---|---|---|
 | `repository.radek` | 1.0.3 | tento repozitář, přes který se doplňky instalují a aktualizují |
-| `plugin.video.sosac-2` | 3.1.2.9 | Sosac.TV s opravami, stahováním offline ve 4K; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
+| `plugin.video.sosac-2` | 3.1.3.0 | Sosac.TV s opravami, přeskočením úvodu seriálů, hledáním v Hlemist.kino a stahováním offline ve 4K; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
 | `plugin.video.prehrajto` | 2.0.6.0 | Prehraj.to česky: hledání s náhledy, stahování jen ve 4K/2K, celá stránka najednou; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit (vyžaduje Premium) |
 | `plugin.video.freevideo` | 1.10.0 | Video FREE: 21 webů, videa barevně podle rozlišení, náhledy ve všech seznamech, Oblíbené s hvězdičkami 1–3 úplně nahoře, lesbické výpisy vždy nahoře, stahování celé stránky, jen přesně 1080p; stahování jde pozastavit, pokračovat (i po restartu Kodi) a zrušit |
 | `repository.dobbelina` | 1.0.4.1 | repozitář Dobbelina (Cumination) s vlastní ikonou |
@@ -85,6 +85,8 @@ Kodi si nové verze stahuje z tohoto repozitáře samo. Ručně: **Doplňky → 
 ## Sosac.TV 3.1.2.9: co je nového a opraveno oproti 3.1.2
 
 - **Kvalita v seznamech:** u každého videa je za jazykem vidět kvalita (4K zlatě, 1080p zeleně, 720p, 480p).
+- **Přeskočit úvod:** u seriálu otevřete ovládání přehrávače a tlačítkem ⏭ vpravo označte začátek a potom konec znělky. Platí pro celou řadu, u dalších dílů se v té době objeví *Přeskočit úvod*. Stejným tlačítkem jde čas označit znovu nebo smazat.
+- **Hledat v Hlemist.kino:** v místní nabídce filmu, seriálu i dílu, pod výsledky hledání a u nedostupného videa. Zobrazí se jen s nainstalovaným doplňkem [Hlemist.kino](https://github.com/HlemistCz/Hlemist.kino).
 - **Místní profily:** jeden účet Sosac, ale víc diváků. Hlavní profil je sdílený se sosac.tv, další profily (Profil 2, později třeba Profil 3) si zhlédnuté a pozice „pokračovat od“ pamatují jen v daném Kodi. Každé zařízení si pamatuje svůj profil. Přepíná se v hlavním menu Sosacu nahoře (*Profil: …*).
 - **Apple TV a iPad:** stahuje se rovnou offline do Kodi. Kompatibilita s Kodi 19 (Python 3.8).
 - **Kvalita stahování:** *Jen 4K* (výchozí; videa bez 4K se přeskočí), *4K, jinak nejlepší dostupná* nebo *Vybrat ručně*. Sosac nabízí 4K, 1080p, 720p a 480p, kvalita 1440p tam není.

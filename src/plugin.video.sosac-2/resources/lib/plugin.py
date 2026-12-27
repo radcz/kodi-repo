@@ -21,6 +21,7 @@ from resources.lib.downThread import *
 from . import subs
 from resources.lib.player import *
 from resources.lib.playerList import cPlayerList2
+from resources.lib import intro, elsewhere
 
 plugin = routing.Plugin()
 dialog = xbmcgui.Dialog()
@@ -790,6 +791,39 @@ def quality_label(q) :
     text, color = QUALITY_LABELS.get(q, (q.upper(), "white"))
     return "[COLOR %s][B]%s[/B][/COLOR]" % (color, text)
 
+def add_elsewhere(menu_list, make_url, *args) :
+    # "Hledat v Hlemist.kino" v místní nabídce, jen když je doplněk nainstalovaný
+    try :
+        if elsewhere.installed() :
+            menu_list.append((translate(30486), elsewhere.go(make_url(*args))))
+    except Exception as e :
+        debug("add_elsewhere error %s"%e, 2)
+
+def add_elsewhere_search(text, make_url) :
+    # řádek pod výsledky hledání (i když Sosac nic nenašel)
+    if text and elsewhere.installed() :
+        li = ListItem("[COLOR deepskyblue]%s[/COLOR]" % tr(30487, text))
+        li.setArt({'icon': 'DefaultAddonsSearch.png'})
+        addDirectoryItem(plugin.handle, make_url(text), li, True)
+
+def not_available(typ_vid, stream_id) :
+    # video nejde přehrát: nabídnout hledání v Hlemist.kino
+    if not elsewhere.installed() :
+        dialog.ok("info",translate(30075))
+        return
+    if not dialog.yesno("Sosac", translate(30488)) :
+        return
+    try :
+        url = set_sosac_info("id",**{'arg2':stream_id}) if typ_vid == "movies" else set_sosac_ser("",**{'arg2':stream_id,'arg3':"episodes",'arg4':""})
+        target = elsewhere.item_url(json.loads(get_url(url)))
+    except Exception as e :
+        debug("not_available error %s"%e, 2)
+        dialog.ok("info",translate(30075))
+        return
+    if plugin.handle >= 0 :
+        setResolvedUrl(plugin.handle, False, ListItem())
+    xbmc.executebuiltin(elsewhere.go(target))
+
 def show_plug_list(letype, epi_id, items, start=None, stat=None):
     global SOSAC_IMAGE
     if  not start  : start = stat = None
@@ -840,6 +874,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 menu_list.append((translate(30290), action)) #,replaceItems))
                 action = "container.update(\"%s\")" % plugin.url_for(download,"movies",item["_id"],item["l"])
                 menu_list.append((translate(30291), action))
+                add_elsewhere(menu_list, elsewhere.item_url, item)
                 li.addContextMenuItems(menu_list)
                 url = plugin.url_for(play, "movies", item["_id"], item["l"], [])
                 addDirectoryItem(plugin.handle, url, li, False)
@@ -850,7 +885,9 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
         quer, quer1, page = re.findall(r"query=(.*?)&.*?=(.*?)&.*?=(\d+)",sys.argv[2])[0] #.replace("?","").replace("&",",")
         debug("show_plug_list movies page %s %s %s"%(quer, quer1, page), 2)
         quer2 = int(page) + 1
-        if quer == "search" : quer1 = start
+        if quer == "search" :
+            quer1 = start
+            if str(page) in ("", "0", "1") : add_elsewhere_search(start, elsewhere.movie_url)
         url = set_sosac_info(quer,**{'arg2':quer1,'arg3':quer2})
         source = get_url(url)
         res = json.loads(source)
@@ -884,6 +921,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 if item["_id"] in queueSer : menu_list.append((translate(30288), action))
                 action = "container.update(\"%s\")" % plugin.url_for(downserial, item["_id"])
                 menu_list.append((translate(30291), action))
+                add_elsewhere(menu_list, elsewhere.series_url, title)
                 li.addContextMenuItems(menu_list)
                 url = plugin.url_for(cat_epi, query=item["_id"], query1 ="0", query2=None,query3=None)
                 addDirectoryItem(plugin.handle, url, li, True)
@@ -892,6 +930,8 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 pass
 
         quer, quer1, quer2, quer3, page = re.findall(r"query=(.*?)&.*?=(.*?)&.*?=(.*?)&.*?=(.*?)&.*?=(\d+)",sys.argv[2])[0] #.replace("?","").replace("&",",")
+        if quer == "search" and str(page) in ("", "0", "1") :
+            add_elsewhere_search(start, elsewhere.series_url)
         debug("show_plug_list movies page %s %s %s"%(quer, quer1, page), 2)
         quer4 = int(page) + 1
         url = set_sosac_ser(quer,**{'arg2':quer1,'arg3':quer2,'arg4':quer3,'arg5':quer4})
@@ -962,6 +1002,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                     menu_list.append((translate(30290), action))
                     action = "container.update(\"%s\")" % plugin.url_for(download,"serials",x["_id"],x["l"])
                     menu_list.append((translate(30291), action))
+                    add_elsewhere(menu_list, elsewhere.episode_url, elsewhere.first(items["info"]["n"]["cs"]), saison[0], item)
                     li.addContextMenuItems(menu_list)                    
                     url = plugin.url_for(play, "episodes", x["_id"], x["l"],playList)
                     addDirectoryItem(plugin.handle, url, li, False)
@@ -1031,6 +1072,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                     menu_list.append((translate(30290), action))
                     action = "container.update(\"%s\")" % plugin.url_for(download,"serials",x["_id"],x["l"])
                     menu_list.append((translate(30291), action))
+                    add_elsewhere(menu_list, elsewhere.episode_url, elsewhere.first(items["info"]["n"]["cs"]), epi_id, item)
                     li.addContextMenuItems(menu_list)
                     url = plugin.url_for(play, "episodes", x["_id"], x["l"], playList)
                     addDirectoryItem(plugin.handle, url, li, False)
@@ -1203,6 +1245,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 menu_list.append((translate(30290), action))
                 action = "container.update(\"%s\")" % plugin.url_for(download,"serials",item["_id"],item["l"])
                 menu_list.append((translate(30291), action))
+                add_elsewhere(menu_list, elsewhere.item_url, item)
                 li.addContextMenuItems(menu_list)                
                 url = plugin.url_for(play, "episodes", item["_id"], item["l"] if item["l"] != None else "", [])
                 addDirectoryItem(plugin.handle, url, li, False)
@@ -1290,6 +1333,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 menu_list.append((translate(30290), action))
                 action = "container.update(\"%s\")" % plugin.url_for(download,"serials",item["_id"],item["l"])
                 menu_list.append((translate(30291), action))
+                add_elsewhere(menu_list, elsewhere.item_url, item)
                 li.addContextMenuItems(menu_list)                
                 url = plugin.url_for(play, "episodes", item["_id"], item["l"] if item["l"] != None else "", [])
                 addDirectoryItem(plugin.handle, url, li, False)
@@ -1375,6 +1419,7 @@ def show_plug_list(letype, epi_id, items, start=None, stat=None):
                 menu_list.append((translate(30290), action))
                 action = "container.update(\"%s\")" % plugin.url_for(download,"serials",x["_id"],x["l"])
                 menu_list.append((translate(30291), action))
+                add_elsewhere(menu_list, elsewhere.episode_url, elsewhere.first(items["info"]["n"]["cs"]), epi_id, item)
                 li.addContextMenuItems(menu_list)                
                 url = plugin.url_for(play, "episodes", x["_id"], x["l"], playList)
                 addDirectoryItem(plugin.handle, url, li, False)
@@ -2645,6 +2690,8 @@ def downloadPlay():
                     SubtitleActive = True
                 except Exception as e:
                     debug("downloadPlay Can't load subtitle: %s"%e, 2)
+            view = cache_get(DOWN_VIEW, os.path.realpath(os.path.dirname(filename))) or []
+            intro.announce(filename, next((x[1] for x in view if x[0] == filename), ""))
             xbmcplugin.setResolvedUrl(plugin.handle, True, li)
             player = xbmc.Player()
     except Exception as e :
@@ -3582,7 +3629,7 @@ def play(typ_vid, stream_id, video_id, epi_list):
     except Exception as e :
         lang_keys = []
     if len(lang_keys) == 0 :
-        dialog.ok("info",translate(30075))
+        not_available(typ_vid, stream_id)
         return
 
     qual_keys = list(data['URL'][lang_keys[0]].keys())
@@ -3655,7 +3702,7 @@ def play(typ_vid, stream_id, video_id, epi_list):
                         break
                 if link : break
         if not link :
-            dialog.ok("info",translate(30075))
+            not_available(typ_vid, stream_id)
             return
 
     else :
@@ -3803,7 +3850,7 @@ def streammanu(typ_vid,stream_id,video_id):
     except Exception as e :
         lang_keys = []
     if len(lang_keys) == 0 :
-        dialog.ok("info",translate(30075))
+        not_available(typ_vid, stream_id)
         return
 
     qual_keys = list(data['URL'][lang_keys[0]].keys())

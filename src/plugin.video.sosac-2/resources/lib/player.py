@@ -6,6 +6,7 @@ from xbmcgui import ListItem
 import routing
 from resources.lib.util import *
 from os.path import splitext
+from resources.lib import intro
 
 # pour les sous titres
 # https://github.com/amet/service.subtitles.demo/blob/master/service.subtitles.demo/service.py
@@ -48,6 +49,7 @@ class cPlayer(xbmc.Player):
         if self.sektime == None :
             xbmcplugin.setResolvedUrl(plugin.handle, False, ListItem())
             return
+        intro.announce(self.sURL, self.title)
         item = ListItem(self.title)
         item.setPath(self.sURL)
         item.setProperty('isFolder', 'false')
@@ -196,6 +198,7 @@ class cPlayerMan(xbmc.Player):
         self.sektime = mess_resTime(self.timeresumepoint, self.tot_time)
         if self.sektime == None :
             return
+        intro.announce(self.sURL, self.title)
         item = ListItem(self.title)
         item.setPath(self.sURL)
         item.setProperty('isFolder', 'false')

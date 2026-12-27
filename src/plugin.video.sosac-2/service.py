@@ -8,7 +8,7 @@ import os, re, json, glob, requests
 import xml.etree.ElementTree as ET
 
 from resources.lib.util import *
-from resources.lib import extract
+from resources.lib import extract, intro
 
 addon_id = 'plugin.video.sosac-2'
 SKIN_ID = 'skin.estuary-sosac'
@@ -209,6 +209,7 @@ if __name__ == '__main__':
     autorun_addon()
 
     monitor = xbmc.Monitor()
+    watcher = intro.Watcher()
 
     def set_skin(skin_id) :
         xbmc.executeJSONRPC(json.dumps({"jsonrpc":"2.0","id":1,"method":"Settings.SetSettingValue",
@@ -236,5 +237,12 @@ if __name__ == '__main__':
                 if last_skin and last_skin != SKIN_ID:
                     set_skin(last_skin)
 
-        if monitor.waitForAbort(1):
+        try :
+            pause = watcher.tick()
+        except Exception as e :
+            xbmc.log("Sosac intro: %s" % e, xbmc.LOGWARNING)
+            pause = 1
+        if monitor.waitForAbort(pause):
             break
+
+    watcher.reset()

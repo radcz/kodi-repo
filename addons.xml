@@ -20,7 +20,7 @@
     </extension>
 </addon>
 
-<addon id="plugin.video.sosac-2" name="Sosac.TV" version="3.1.2.9" provider-name="zak">
+<addon id="plugin.video.sosac-2" name="Sosac.TV" version="3.1.3.0" provider-name="zak">
     <requires>
         <import addon="xbmc.python" version="3.0.0" />
 		<import addon="script.module.six" version="1.11.0"/>
@@ -46,6 +46,9 @@
 			<fanart>fanart.png</fanart>
         </assets>
         <news>
+3.1.3.0
+- Přeskočit úvod u seriálů: v ovládání přehrávače jednou označte začátek a konec, platí pro celou řadu
+- Hledat v Hlemist.kino: v místní nabídce, pod výsledky hledání a když video není dostupné (jen s nainstalovaným Hlemist.kino)
 3.1.2.9
 - V seznamech je u každého videa vidět kvalita (4K, 1080p, 720p, 480p) barevně za jazykem
 3.1.2.8
